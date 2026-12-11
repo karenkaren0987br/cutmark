@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101110">
+  <title>CUTMARK — монтажная студия</title>
+  <link rel="stylesheet" href="./studio.css">
+  <script src="./studio.js" defer></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="cut" viewBox="0 0 24 24"><path d="M3 3h8l4 4h6v4H11L7 7H3zm0 10h8l4 4h6v4H11l-4-4H3z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="export" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
+  <symbol id="film" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14m8-14v14M4 12h4m8 0h4"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12M9 17c-1-3-7-1-6 2s6 1 6-2Zm11-2c-1-3-7-1-6 2s6 1 6-2Z"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="3"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M6 5v14m13-13-10 6 10 6z"/></symbol>
+  <symbol id="end" viewBox="0 0 24 24"><path d="M18 5v14M5 6l10 6-10 6z"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m3 8 9-5 9 5-9 5zm0 5 9 5 9-5M3 18l9 5 9-5"/></symbol>
+  <symbol id="bolt" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="brand"><span class="brand-icon"><svg><use href="#cut"/></svg></span><span>CUTMARK<small>МОНТАЖНАЯ СТУДИЯ</small></span></div>
+  <div class="project-path"><span>Проекты</span><span class="slash">/</span><b id="project-path">За пределом</b></div>
+  <div class="top-actions"><span class="demo-status"><i></i> <span id="mode-label">Демо</span></span><button type="button" id="new-project" class="secondary"><svg><use href="#plus"/></svg><span>Новый эдит</span></button><button type="button" id="export-demo" class="primary"><svg><use href="#export"/></svg><span>Экспорт</span></button></div>
+</header>
+
+<main>
+  <section class="heading">
+    <div><div class="eyebrow"><span>ПРОЕКТ 01</span><b></b><span id="version-label">ВЕРСИЯ 02</span></div><h1 id="project-title">За пределом<span>.</span></h1></div>
+    <div class="headline-meta"><span id="format-meta">1080 × 1920</span><span>60 FPS</span><span id="duration-meta">00:18.46</span></div>
+  </section>
+
+  <section class="workspace" aria-label="Монтажная студия">
+    <aside class="materials panel">
+      <div class="panel-head"><h2><svg><use href="#layers"/></svg> Материалы</h2><span class="small-code" id="asset-count">03</span></div>
+      <div id="asset-list" class="asset-list">
+        <button class="asset chosen" type="button" data-position="7.2"><span class="asset-thumb thumb-fire"></span><span><b>Сценпак</b><small>ВИДЕО · 00:42</small></span></button>
+        <button class="asset" type="button" data-position="0"><span class="asset-thumb thumb-night"></span><span><b>Интро</b><small>ВИДЕО · 00:07</small></span></button>
+        <button class="asset" type="button" data-position="0"><span class="asset-thumb thumb-audio"><svg><use href="#music"/></svg></span><span><b>No Signal Funk</b><small>ТРЕК · ДЕМО</small></span></button>
+      </div>
+      <input type="file" id="file-picker" accept="video/*,audio/*" multiple hidden>
+      <button class="import" id="import" type="button"><svg><use href="#plus"/></svg> Добавить файл</button>
+      <p class="aside-note">Сценпак, свой трек<br>или готовое интро.</p>
+    </aside>
+
+    <section class="viewer panel" aria-label="Предпросмотр">
+      <div class="panel-head viewer-head"><h2>Предпросмотр</h2><span id="preview-mode" class="small-code">9:16 · ДЕМО-КАДРЫ</span></div>
+      <div class="canvas">
+        <span class="canvas-index" id="frame-index">КАДР 0432</span>
+        <div class="artwork" id="artwork" data-phase="drop" role="img" aria-label="Силуэт героя на фоне раскалённого горизонта"><span class="corner a"></span><span class="corner b"></span><span class="corner c"></span><span class="corner d"></span></div>
+        <video id="render-video" playsinline preload="metadata" aria-label="Готовый эдит" hidden></video>
+        <span class="canvas-safe" aria-hidden="true">+</span>
+      </div>
+      <div class="transport"><output id="timecode">00:07.20</output><div class="play-controls"><button id="go-start" type="button" class="icon-button" aria-label="В начало"><svg><use href="#back"/></svg></button><button id="play-demo" type="button" class="play" aria-label="Воспроизвести"><svg><use href="#play"/></svg></button><button id="go-end" type="button" class="icon-button" aria-label="В конец"><svg><use href="#end"/></svg></button></div><span id="phase-label">ДРОП</span></div>
+    </section>
+
+    <aside class="inspector panel">
+      <div class="panel-head"><h2>Настройки</h2><span class="small-code">01 / 01</span></div>
+      <div class="inspector-body">
+        <label for="character">Герой</label><input id="character" value="Симон" maxlength="60">
+        <label for="style">Стиль</label><select id="style"><option>Сюжетный</option><option>Трендовый</option><option>Грустный</option><option>Батл</option><option>Сравнение</option></select>
+        <span class="field-label">Формат кадра</span><div class="segmented" role="group" aria-label="Формат кадра"><button type="button" data-ratio="portrait" aria-pressed="true">9:16</button><button type="button" data-ratio="square" aria-pressed="false">1:1</button></div>
+        <div class="drop-card"><div class="drop-caption"><svg><use href="#bolt"/></svg> МЕТКА ДРОПА</div><strong id="drop-time">00:07.20</strong><button id="compare" type="button">До / после <svg><use href="#arrow"/></svg></button></div>
+      </div>
+    </aside>
+  </section>
+
+  <section class="timeline panel" aria-label="Таймлайн">
+    <div class="panel-head"><h2><svg><use href="#film"/></svg> Таймлайн</h2><span class="small-code">01 ВИДЕО <span class="slash">/</span> 01 АУДИО</span></div>
+    <div class="tracks">
+      <div class="track-names"><span></span><span>V1</span><span>A1</span></div>
+      <div class="track-work" id="track-work">
+        <div class="ruler" aria-hidden="true"><span>00:00</span><span>00:04</span><span>00:08</span><span>00:12</span><span>00:16</span><span>00:18</span></div>
+        <div class="clip-track"><button type="button" class="clip intro" data-position="0">01 / ИНТРО</button><button type="button" class="clip edit" data-position="7.2">02 / ОСНОВНОЙ МОНТАЖ</button></div>
+        <div class="wave"><svg viewBox="0 0 800 30" preserveAspectRatio="none" aria-hidden="true"><path id="waveform"/></svg></div>
+        <button id="drop-marker" class="drop-marker" type="button" aria-label="Перейти к дропу"><span>ДРОП</span></button>
+        <input id="seek" type="range" min="0" max="18.46" step=".01" value="7.20" aria-label="Позиция на таймлайне">
+      </div>
+    </div>
+  </section>
+
+  <form class="revision panel" id="revision">
+    <label for="revision-input"><span class="revision-icon"><svg><use href="#cut"/></svg></span><span><b>Правка монтажа</b><small>ТВОЯ ЗАМЕТКА К ВЕРСИИ</small></span></label>
+    <input id="revision-input" placeholder="Например: оставь интро, а после дропа замени повторяющиеся кадры…" maxlength="400" required>
+    <button type="submit" class="secondary">Добавить <svg><use href="#arrow"/></svg></button>
+  </form>
+  <ol id="notes" class="notes" aria-label="Заметки к монтажу" hidden></ol>
+  <section class="render-state panel" id="render-state" aria-live="polite" hidden><strong id="render-stage"></strong><progress id="render-progress" max="100" value="0"></progress></section>
+  <footer><span>CUTMARK / STUDIO</span><span id="footer-mode">ИНТЕРАКТИВНЫЙ МАКЕТ · БЕЗ РЕНДЕРА</span></footer>
+</main>
+
+<dialog id="brief-dialog">
+  <form id="brief">
+    <div class="dialog-heading"><div class="eyebrow">ПРОЕКТ</div><h2>Новый эдит<span>.</span></h2><p>Выбери основу для будущего монтажа.</p></div>
+    <label for="brief-character">Персонаж</label><input id="brief-character" name="character" placeholder="Впиши любое имя" maxlength="60" required>
+    <label for="brief-style">Стиль</label><select id="brief-style" name="style"><option>Сюжетный</option><option>Трендовый</option><option>Грустный</option><option>Батл</option><option>Сравнение</option></select>
+    <div id="demo-brief"><label for="brief-music">Трек</label><input id="brief-music" name="music" placeholder="Название или ссылка" maxlength="120">
+    <label for="brief-intro">Интро</label><select id="brief-intro"><option>Собрать из сцен</option><option>Моё видео</option><option>Найти референс</option></select></div>
+    <label for="brief-format">Формат</label><select id="brief-format" name="ratio"><option value="portrait">9:16</option><option value="square">1:1</option></select>
+    <div id="cloud-brief" hidden>
+      <label for="provider">Облачный ИИ</label><select id="provider" name="provider"></select>
+      <p class="brief-hint" id="provider-hint"></p>
+      <label for="clip-files">Исходники: 1–6 видео, все файлы до 160 МБ</label><input id="clip-files" name="clips" type="file" accept="video/*" multiple>
+      <label for="track-file">Аудиодорожка</label><input id="track-file" name="track" type="file" accept="audio/*,video/mp4">
+      <div class="brief-timing">
+        <label>Начало трека, с <input name="offset" type="number" value="0" min="0" max="120" step=".1"></label>
+        <label>Интро, с <input name="intro_seconds" type="number" value="7" min="3" max="20" step=".1"></label>
+        <label>Длина, с <input name="length" type="number" value="18" min="8" max="25" step=".1"></label>
+      </div>
+      <label for="intro-file">Готовое интро, если есть</label><input id="intro-file" name="intro" type="file" accept="video/*">
+      <label class="voice-option"><input name="intro_audio" type="checkbox"> Оставить звук готового интро под треком</label>
+      <label for="avatar-file">Аватарка для спирали и водянки, если нужна</label><input id="avatar-file" name="avatar" type="file" accept="image/*">
+      <label for="nickname">Ник для прозрачной водянки</label><input id="nickname" name="nickname" value="drillknight" maxlength="24">
+      <label for="direction">Что должно произойти на дропе?</label><textarea id="direction" name="direction" maxlength="700" rows="2" placeholder="Например: сначала он смотрит вверх, на дропе впервые видим его новую форму."></textarea>
+      <p class="brief-hint">Видео обрабатывается сервером CUTMARK. Gemini получает лист миниатюр и бриф; текстовые модели — бриф, имена файлов и параметры сцен.</p>
+      <p class="brief-error" id="brief-error" role="alert" hidden></p>
+    </div>
+    <div class="dialog-actions"><button class="secondary" type="button" data-close>Отмена</button><button class="primary" id="start-render" type="submit"><span>Открыть студию</span> <svg><use href="#arrow"/></svg></button></div>
+  </form>
+</dialog>
+<dialog id="compare-dialog">
+  <div class="dialog-heading"><div class="eyebrow" id="compare-time">СКЛЕЙКА · 00:07.20</div><h2>До / после<span>.</span></h2><p>Последний кадр интро и первый кадр дропа.</p></div>
+  <div class="comparison"><figure><div class="artwork" data-phase="intro"></div><img id="compare-before" alt="До дропа" hidden><figcaption>ДО ДРОПА</figcaption></figure><figure><div class="artwork" data-phase="drop"></div><img id="compare-after" alt="После дропа" hidden><figcaption>ПОСЛЕ ДРОПА</figcaption></figure></div>
+  <div class="dialog-actions"><button class="secondary" type="button" data-close>Закрыть</button></div>
+</dialog>
+<output class="toast" id="toast" role="status" aria-live="polite" hidden></output>
+</body>
+</html>

@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: cutmark
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: CUTMARK_ACCESS_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

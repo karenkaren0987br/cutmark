@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 640">
+ <defs>
+  <linearGradient id="sky" x2=".13" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#18202a"/><stop offset=".45" stop-color="#614147"/><stop offset=".735" stop-color="#e17640"/><stop offset="1" stop-color="#e7a955"/></linearGradient>
+  <linearGradient id="sun" x1="0" x2="0" y2="1"><stop stop-color="#f4d27f"/><stop offset="1" stop-color="#ff9b50"/></linearGradient>
+  <linearGradient id="rim" x2="1" y2="1"><stop stop-color="#500f18"/><stop offset="1" stop-color="#1b1922"/></linearGradient>
+  <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".45" numOctaves="3" stitchTiles="stitch"/></filter>
+  <pattern id="scan" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 0h8" stroke="#151722" stroke-opacity=".13" stroke-width="1.1"/></pattern>
+ </defs>
+ <path fill="url(#sky)" d="M0 0h360v640H0z"/>
+ <g fill="#edb677" opacity=".35"><path d="m0 113 48-5 31 4 61-2 31 6-104 1-32 4H0zm236 39 42-6 82 7v5l-54-3-47 2zm-236 86 46-8 41 2 95-6-58 8-76 1-48 8zm219-59 72-5 69 5v4l-105-3zm-219 138 49-10 43 3 68-1-56 8-104 6zm171 77 78-9 111-5v6l-54 2-55 4z"/><path d="M0 341l140-11 60 4 160-17v6L20 356 0 355zM0 397l127-16 233-22v8L0 408z" opacity=".45"/></g>
+ <circle cx="177" cy="293" r="141" fill="#ffb558" opacity=".17"/>
+ <circle cx="177" cy="293" r="129" fill="url(#sun)"/>
+ <g fill="#7a3d3f" opacity=".2"><path d="M61 258l66 8 20-4 145-5 6 13-95-1-77 6-66-8zm1 84 68-8 170-10-4 11-137 7-94 9zm28 29 133-4 50-8-10 12-90 8-75-1z"/><path fill="url(#scan)" d="M55 238h245v141H55z"/></g>
+ <path fill="#50404b" d="m0 430 51-30 30 6 24-20 25 11 30-14 32 26 16 2 54-45 24 23 12-2 62 48v205H0z"/>
+ <path fill="#322a36" d="m0 452 49-22 29 13 56-32 44 20 34-10 19 4 40-16 24 12 65-16v235H0z"/>
+ <path fill="#191c24" d="m0 478 71-22 25 7 58-10 51 9 47-14 52 11 56-12v193H0z"/>
+ <path fill="#111720" d="m0 513 55-14 48 6 46-17 74 10 31-10 61 16 45-7v143H0z"/>
+ <g fill="none" stroke="#d17554" stroke-opacity=".42"><path d="m0 499 55-16 16 4m172 25 28-4 32 4 57-6m-350 55 45-11 20 1m167 20 67-18 39 10"/><path d="m0 592 46-11 90 6m93 13 73-12 58-1"/></g>
+ <!-- Coattail, head and the rim lights are drawn separately to keep the silhouette readable at thumbnail size. -->
+ <path fill="#161823" stroke="#df7249" stroke-width="2" d="m193 330-18-6-20 6-13 23-10 46-20 26-32 12-40-5-30-15 22 30 35 7-21 13 46 1 33-12 9 40 10 29-11 69h21l18-68 13-41 13 28 3 81h23l3-57-5-48 4-53-8-49-8-28-12-9z"/>
+ <path fill="url(#rim)" d="m155 338-21 53-19 28-29 21 46-11 9-20-9 58 21 28 5-44 47-14-10-38 16-9-12-35-19-23z"/>
+ <path fill="#101622" stroke="#e58250" stroke-width="2" d="m153 325-8-12 2-25-11-9 19-1-8-14 23 6 7-18 8 16 24-9-8 13 23 4-15 10 7 10-12 4-7 21-8 8z"/>
+ <path fill="#2d2030" d="m161 285 16-9 17 0 10 6-9 9-16 2-5 15 4 11-18-11z"/>
+ <path fill="#ee7149" d="m150 321 16 4 18 1 14-4 5 8-24 12-26-5z"/>
+ <path fill="#c74443" d="m181 333 38-9 36-18 33-6 48 5-20 8 11 13-44-10-28 9-45 23-27 4z"/>
+ <path fill="#fa965d" d="m199 333 36-14 30-11 48-4 18 3-19 1-37 6-47 23-26 5z"/>
+ <path fill="#3b1824" d="m149 355 14 53-13 39 5-25-3 63-14-29-2-30zm47 18 17 36 7 36-19-27-2-24z"/>
+ <path fill="none" stroke="#f6b876" stroke-opacity=".62" d="m154 344-7 19-8 37-18 22m79-73 15 45 6 46m-74 91-11 57m65-40 4 39"/>
+ <path fill="#080e16" d="m137 584 14 1 5 10-7 7-36 1 10-10zm67 3 17-3 7 9 18 6-29 6-13-3z"/>
+ <g fill="#ffe399"><circle cx="53" cy="337" r="1.3"/><circle cx="96" cy="280" r="1.5"/><circle cx="272" cy="267" r="1"/><circle cx="239" cy="415" r="1.2"/><circle cx="31" cy="440" r="2.1"/><circle cx="307" cy="401" r="1.5"/><circle cx="20" cy="291" r="1.2"/><circle cx="332" cy="361" r="1.5"/><path d="m281 139 2 5 5 2-5 2-2 5-2-5-5-2 5-2zm-238 50 1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/></g>
+ <path d="M0 0h360v640H0z" fill="url(#scan)"/>
+ <path d="M0 0h360v640H0z" filter="url(#grain)" opacity=".19" style="mix-blend-mode:soft-light"/>
+</svg>
