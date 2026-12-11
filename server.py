@@ -38,7 +38,9 @@ def protect():
         return None
     # Cloud deploys must not expose the owner's quota to anonymous users.
     password = os.getenv('CUTMARK_ACCESS_PASSWORD', '')
-    if (os.getenv('SPACE_ID') or os.getenv('CUTMARK_PUBLIC') == '1') and not password:
+    cloud = (os.getenv('SPACE_ID') or os.getenv('RENDER') or os.getenv('RENDER_EXTERNAL_URL')
+             or os.getenv('CUTMARK_PUBLIC') == '1')
+    if cloud and not password:
         return 'CUTMARK не настроен: добавь секрет CUTMARK_ACCESS_PASSWORD.', 503
     if password:
         auth = request.authorization
