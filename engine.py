@@ -155,8 +155,21 @@ def select_drop(hits, total, preferred):
     return max(near or viable, key=lambda hit: hit[1] / (1 + .3 * abs(hit[0]/FPS - preferred)))[0]
 
 
+def similar(a, b, threshold=9.0):
+    """True when two scene mid-frames look like the same camera shot."""
+    left = cv2.cvtColor(cv2.resize(a.thumb, (32, 32), interpolation=cv2.INTER_AREA),
+                        cv2.COLOR_BGR2GRAY).astype(np.float32)
+    right = cv2.cvtColor(cv2.resize(b.thumb, (32, 32), interpolation=cv2.INTER_AREA),
+                         cv2.COLOR_BGR2GRAY).astype(np.float32)
+    return float(np.mean(np.abs(left - right))) < threshold
+
+
 def distinct(a, b):
-    return a.path != b.path or a.scene != b.scene
+    if a.path == b.path and a.scene == b.scene:
+        return False
+    # Scene detection can split one camera shot into neighbouring scenes;
+    # that must not let the same picture straddle the drop.
+    return not similar(a, b)
 
 
 def make_timeline(shots, hits, cut_at, total, intro, reply):
@@ -349,7 +362,7 @@ def memory_scale():
             limit = int(raw)
         except ValueError:
             continue
-        if 0 < limit < 1_500_000_000:
+        if 0 < limit < 320_000_000:
             return .5
     return 1.0
 
