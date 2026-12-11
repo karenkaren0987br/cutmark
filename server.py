@@ -16,7 +16,7 @@ from PIL import Image
 
 import engine
 import providers
-from branding import Branding
+from branding import Branding, DEFAULT_AVATAR
 
 
 HERE = Path(__file__).resolve().parent
@@ -139,11 +139,11 @@ def run(job_id, folder, clips, intro, track, options, avatar):
     def progress(percent, stage):
         update(job_id, status='working', percent=percent, stage=stage)
     def brand_factory(w, h):
-        return Branding(w, h, avatar=avatar, hold_until=1.25,
+        return Branding(w, h, avatar=avatar or DEFAULT_AVATAR, hold_until=1.25,
                         nickname=options.get('nickname') or 'drillknight')
     try:
         result = engine.compile_edit(folder, clips, intro, track, options, progress,
-                                     brand_factory if avatar else None)
+                                     brand_factory)
         update(job_id, status='ready', percent=100, stage='MP4 готов', result=result)
     except (ValueError, OSError) as error:
         update(job_id, status='error', stage=str(error))
