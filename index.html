@@ -32,12 +32,21 @@
 </header>
 
 <main>
+  <section class="start-strip" aria-labelledby="start-title">
+    <div><p class="eyebrow">CUTMARK / НОВЫЙ ПРОЕКТ</p><h1 id="start-title">Кого монтируем<span>?</span></h1>
+    <p>Начни с имени. Студия найдёт референсы или соберёт эдит из твоих материалов.</p></div>
+    <div class="start-actions">
+      <button type="button" class="primary" data-workflow="discover">Доверь монтаж студии <svg><use href="#arrow"/></svg></button>
+      <button type="button" class="secondary" data-workflow="assist">Соберём вместе</button>
+    </div>
+  </section>
+
   <section class="heading">
     <div><div class="eyebrow"><span>ПРОЕКТ 01</span><b></b><span id="version-label">ВЕРСИЯ 02</span></div><h1 id="project-title">За пределом<span>.</span></h1></div>
     <div class="headline-meta"><span id="format-meta">1080 × 1920</span><span>60 FPS</span><span id="duration-meta">00:18.46</span></div>
   </section>
 
-  <section class="workspace" aria-label="Монтажная студия">
+  <section class="workspace" aria-label="Монтажная студия" id="workspace">
     <aside class="materials panel">
       <div class="panel-head"><h2><svg><use href="#layers"/></svg> Материалы</h2><span class="small-code" id="asset-count">03</span></div>
       <div id="asset-list" class="asset-list">
@@ -72,7 +81,7 @@
     </aside>
   </section>
 
-  <section class="timeline panel" aria-label="Таймлайн">
+  <section class="timeline panel" aria-label="Таймлайн" id="timeline">
     <div class="panel-head"><h2><svg><use href="#film"/></svg> Таймлайн</h2><span class="small-code">01 ВИДЕО <span class="slash">/</span> 01 АУДИО</span></div>
     <div class="tracks">
       <div class="track-names"><span></span><span>V1</span><span>A1</span></div>
@@ -88,27 +97,52 @@
 
   <form class="revision panel" id="revision">
     <label for="revision-input"><span class="revision-icon"><svg><use href="#cut"/></svg></span><span><b>Правка монтажа</b><small>ТВОЯ ЗАМЕТКА К ВЕРСИИ</small></span></label>
-    <input id="revision-input" placeholder="Например: оставь интро, а после дропа замени повторяющиеся кадры…" maxlength="400" required>
-    <button type="submit" class="secondary">Добавить <svg><use href="#arrow"/></svg></button>
+    <input id="revision-input" placeholder="Например: после дропа покажи больше движения…" maxlength="400">
+    <button type="submit" id="revise-edit" class="secondary">Добавить <svg><use href="#arrow"/></svg></button>
+    <fieldset id="revision-locks" hidden>
+      <legend>Сохранить в новой версии</legend>
+      <label><input type="checkbox" id="keep-intro" checked> Оставить интро</label>
+      <label><input type="checkbox" id="keep-drop" checked> Зафиксировать первый план дропа</label>
+    </fieldset>
   </form>
+  <section class="panel version-panel" id="project-versions" hidden>
+    <label for="version-picker">Версии проекта</label>
+    <select id="version-picker"></select>
+    <small>Проект и исходники хранятся до 90 минут после последнего рендера, пока сервер запущен.</small>
+  </section>
+  <section class="panel version-panel" id="reference-report" hidden></section>
   <ol id="notes" class="notes" aria-label="Заметки к монтажу" hidden></ol>
   <section class="render-state panel" id="render-state" aria-live="polite" hidden><strong id="render-stage"></strong><progress id="render-progress" max="100" value="0"></progress></section>
   <footer><span>CUTMARK / STUDIO</span><span id="footer-mode">ИНТЕРАКТИВНЫЙ МАКЕТ · БЕЗ РЕНДЕРА</span></footer>
 </main>
 
-<dialog id="brief-dialog">
+<dialog id="brief-dialog" aria-labelledby="brief-title">
   <form id="brief">
-    <div class="dialog-heading"><div class="eyebrow">ПРОЕКТ</div><h2>Новый эдит<span>.</span></h2><p>Выбери основу для будущего монтажа.</p></div>
+    <div class="dialog-heading"><div class="eyebrow">ПРОЕКТ</div><h2 id="brief-title">Новый эдит<span>.</span></h2><p id="brief-description">Выбери основу для будущего монтажа.</p></div>
     <label for="brief-character">Персонаж</label><input id="brief-character" name="character" placeholder="Впиши любое имя" maxlength="60" required>
     <label for="brief-style">Стиль</label><select id="brief-style" name="style"><option>Сюжетный</option><option>Трендовый</option><option>Грустный</option><option>Батл</option><option>Сравнение</option></select>
     <div id="demo-brief"><label for="brief-music">Трек</label><input id="brief-music" name="music" placeholder="Название или ссылка" maxlength="120">
     <label for="brief-intro">Интро</label><select id="brief-intro"><option>Собрать из сцен</option><option>Моё видео</option><option>Найти референс</option></select></div>
     <label for="brief-format">Формат</label><select id="brief-format" name="ratio"><option value="portrait">9:16</option><option value="square">1:1</option></select>
     <div id="cloud-brief" hidden>
+      <section id="discovery" class="discovery" hidden aria-label="Поиск референсов">
+        <button class="secondary" id="find-references" type="button">Найти референсы <svg><use href="#arrow"/></svg></button>
+        <p id="reference-status" class="brief-hint" role="status">TikTok, Shorts, Reels и другие открытые площадки.</p>
+        <ul id="reference-list"></ul>
+      </section>
+      <details class="reference-input" id="reference-input">
+        <summary>Повторить монтаж по видео</summary>
+        <label for="reference-url">Ссылка на публичный YouTube или Shorts</label>
+        <input id="reference-url" name="reference_url" type="url" maxlength="700" placeholder="https://www.youtube.com/shorts/…">
+        <label for="reference-file">Ближайший референс — загрузи короткое видео</label><input id="reference-file" name="reference" type="file" accept="video/*">
+        <p class="brief-hint">Ссылка или файл. Gemini разберёт подводку и удар. Кадры и звук референса в экспорт не попадут.</p>
+      </details>
       <label for="provider">Облачный ИИ</label><select id="provider" name="provider"></select>
       <p class="brief-hint" id="provider-hint"></p>
+      <label class="voice-option" id="auto-materials-label" hidden><input id="auto-materials" name="auto_materials" type="checkbox"> Подобрать недостающие материалы из каталога студии</label>
       <label for="clip-files">Исходники: 1–6 видео, все файлы до 160 МБ</label><input id="clip-files" name="clips" type="file" accept="video/*" multiple>
       <label for="track-file">Аудиодорожка</label><input id="track-file" name="track" type="file" accept="audio/*,video/mp4">
+      <label class="voice-option"><input id="check-audio" name="check_audio" type="checkbox"> Проверить трек на слышимую голосовую метку (Gemini)</label>
       <div class="brief-timing">
         <label>Начало трека, с <input name="offset" type="number" value="0" min="0" max="120" step=".1"></label>
         <label>Интро, с <input name="intro_seconds" type="number" value="7" min="3" max="20" step=".1"></label>
@@ -116,6 +150,7 @@
       </div>
       <label for="intro-file">Готовое интро, если есть</label><input id="intro-file" name="intro" type="file" accept="video/*">
       <label class="voice-option"><input name="intro_audio" type="checkbox"> Оставить звук готового интро под треком</label>
+      <label class="voice-option"><input name="intro_caption" type="checkbox"> Попросить ИИ написать короткий титр для интро</label>
       <label for="avatar-file">Аватарка для спирали и водянки, если нужна</label><input id="avatar-file" name="avatar" type="file" accept="image/*">
       <label for="nickname">Ник для прозрачной водянки</label><input id="nickname" name="nickname" value="drillknight" maxlength="24">
       <label for="direction">Что должно произойти на дропе?</label><textarea id="direction" name="direction" maxlength="700" rows="2" placeholder="Например: сначала он смотрит вверх, на дропе впервые видим его новую форму."></textarea>

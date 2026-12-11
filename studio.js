@@ -112,6 +112,85 @@ function notify(message) {
 
 const brief = byId('brief-dialog');
 const comparison = byId('compare-dialog');
+let searchEnabled = false;
+
+for (const button of document.querySelectorAll('[data-workflow]')) {
+  button.addEventListener('click', () => {
+    const discover = button.dataset.workflow === 'discover';
+    byId('brief-title').textContent = button.textContent.trim();
+    byId('brief-description').textContent = !live
+      ? 'Это макет брифа. Поиск и рендер доступны на сервере студии.'
+      : discover && searchEnabled
+        ? 'Укажи персонажа и найди видео с подходящим интро и дропом.'
+        : 'Добавь свои сцены и трек. Хочешь повторить чей-то монтаж — приложи референс.';
+    byId('discovery').hidden = !discover || !searchEnabled;
+    byId('brief-style').value = discover ? 'Трендовый' : byId('style').value;
+    byId('auto-materials').checked = discover && !byId('auto-materials-label').hidden;
+    byId('auto-materials').dispatchEvent(new Event('change'));
+    byId('check-audio').checked = discover && byId('provider').value === 'gemini';
+    brief.showModal();
+  });
+}
+
+byId('auto-materials').addEventListener('change', event => {
+  byId('clip-files').required = live && !event.target.checked;
+  byId('track-file').required = live && !event.target.checked;
+});
+
+byId('find-references').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const character = byId('brief-character');
+  const status = byId('reference-status');
+  const list = byId('reference-list');
+  if (!character.reportValidity() || !character.value.trim()) {
+    character.focus();
+    return;
+  }
+  const query = { character: character.value.trim(), style: byId('brief-style').value };
+  button.disabled = true;
+  list.replaceChildren();
+  status.textContent = 'Ищем ролики по открытым площадкам…';
+  try {
+    const { items } = await jsonApi('/api/references', {
+      method: 'POST',
+      headers: { 'X-Cutmark-Request': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify(query),
+    });
+    for (const item of items) {
+      const row = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = item.url;
+      link.textContent = item.title;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      row.append(link);
+      if (/^https:\/\/(?:www\.|m\.)?youtube\.com\/(?:shorts\/|watch\?)|^https:\/\/youtu\.be\//.test(item.url)) {
+        const use = document.createElement('button');
+        use.type = 'button';
+        use.className = 'secondary';
+        use.textContent = 'Взять за образец';
+        use.addEventListener('click', () => {
+          byId('reference-url').value = item.url;
+          byId('reference-file').value = '';
+          byId('reference-input').open = true;
+          byId('provider').value = 'gemini';
+          byId('reference-url').focus();
+        });
+        row.append(' ', use);
+      }
+      list.append(row);
+    }
+    status.textContent = items.length
+      ? `Подборка по запросу «${query.character}». Выбери YouTube или приложи видео референса.`
+      : 'Поиск не вернул ссылки. Можно загрузить своё видео-референс.';
+    if (items.length) byId('reference-input').open = true;
+  } catch (reason) {
+    status.textContent = reason.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 byId('new-project').addEventListener('click', () => brief.showModal());
 byId('compare').addEventListener('click', () => {
   stop();
@@ -194,10 +273,18 @@ byId('file-picker').addEventListener('change', event => {
   event.target.value = '';
 });
 
-byId('revision').addEventListener('submit', event => {
+byId('revision').addEventListener('submit', async event => {
   event.preventDefault();
   const input = byId('revision-input');
   const text = input.value.trim();
+  if (live && result) {
+    await submitEdit(JSON.stringify({
+      keepIntro: byId('keep-intro').checked,
+      keepDrop: byId('keep-drop').checked,
+      note: text,
+    }), result.id);
+    return;
+  }
   if (!text) return;
   const note = document.createElement('li');
   note.textContent = text;
@@ -232,10 +319,12 @@ async function jsonApi(path, options) {
   return data;
 }
 
-function showResult(job, form) {
+function showResult(job) {
   stop();
-  updateProject(form);
+  updateProject(new Map([['character', job.character], ['style', job.style]]));
   result = job;
+  for (const id of ['workspace', 'timeline', 'revision']) byId(id).hidden = false;
+  byId('project-title').closest('.heading').hidden = false;
   duration = job.result.duration;
   drop = job.result.drop;
   seek.max = duration;
@@ -262,32 +351,81 @@ function showResult(job, form) {
   }
   const list = byId('asset-list');
   list.replaceChildren();
-  for (const file of [...form.getAll('clips'), form.get('intro'), form.get('track')]) {
-    if (!file?.name) continue;
+  for (const label of job.result.materials) {
     const row = document.createElement('div');
     row.className = 'asset';
     const name = document.createElement('b');
-    name.textContent = file.name;
+    name.textContent = label;
     row.append(name);
     list.append(row);
   }
   byId('asset-count').textContent = String(list.children.length).padStart(2, '0');
   ratio(job.result.ratio);
+  byId('format-meta').textContent = `${job.result.width} × ${job.result.height}`;
   setPosition(drop);
   setRenderStatus('Проверенный MP4 готов. Нажми «Экспорт», чтобы скачать.', 100);
+  byId('project-versions').hidden = false;
+  byId('revision-locks').hidden = false;
+  const picker = byId('version-picker');
+  const versions = job.versions.filter(item => item.status === 'ready');
+  picker.replaceChildren(...versions.map(item => new Option(`Версия ${item.number}`, item.id)));
+  picker.value = job.id;
+  byId('version-label').textContent = `ВЕРСИЯ ${versions.find(item => item.id === job.id).number}`;
+  const report = byId('reference-report');
+  report.replaceChildren();
+  report.hidden = !job.result.reference && !job.result.audioCheck;
+  if (job.result.reference) {
+    const reference = job.result.reference;
+    for (const [label, value] of [
+      ['Подводка образца', reference.intro], ['Первый план дропа', reference.reveal],
+      ['Развитие', reference.development], ['Возможный трек', reference.track || 'Не распознан'],
+      ['Голосовой тег в референсе', reference.voice_tag || 'Не замечен; это не подтверждение его отсутствия'],
+      ['Реплика из референса', reference.quote],
+    ]) {
+      if (!value) continue;
+      const line = document.createElement('small');
+      line.textContent = `${label}: ${value}`;
+      report.append(line);
+    }
+  }
+  if (job.result.audioCheck) {
+    const check = job.result.audioCheck;
+    const line = document.createElement('small');
+    line.textContent = {
+      unknown: 'Трек: проверка голосовых меток не дала надёжного ответа.',
+      not_heard: 'Трек: Gemini не услышал голосовой метки. Скрытые метки не проверены.',
+      catalog: `Трек из проверенного каталога: ${check.detail}`,
+    }[check.status] || '';
+    report.append(line);
+  }
+  try { localStorage.setItem('cutmark-last-version', job.id); } catch { /* Browser storage unavailable. */ }
 }
 
-async function submitEdit(form) {
+byId('version-picker').addEventListener('change', async event => {
+  const picker = event.currentTarget;
+  picker.disabled = true;
+  try { showResult(await jsonApi(`/api/jobs/${picker.value}`)); }
+  catch (reason) {
+    picker.value = result.id;
+    setRenderStatus(reason.message, 0);
+  } finally { picker.disabled = false; }
+});
+
+async function submitEdit(body, parent) {
   if (pending) return;
   pending = true;
-  const button = byId('start-render');
+  const button = byId(parent ? 'revise-edit' : 'start-render');
+  const picker = byId('version-picker');
   const error = byId('brief-error');
   button.disabled = true;
+  picker.disabled = true;
   error.hidden = true;
-  setRenderStatus('Отправляем исходники…', 0);
+  setRenderStatus(parent ? 'Запрашиваем новую версию…' : 'Отправляем исходники…', 0);
   try {
-    const job = await jsonApi('/api/jobs', {
-      method: 'POST', headers: { 'X-Cutmark-Request': '1' }, body: form,
+    const headers = { 'X-Cutmark-Request': '1' };
+    if (parent) headers['Content-Type'] = 'application/json';
+    const job = await jsonApi(parent ? `/api/jobs/${parent}/revise` : '/api/jobs', {
+      method: 'POST', headers, body,
     });
     brief.close();
     setRenderStatus('Монтаж в очереди…', 2);
@@ -296,7 +434,8 @@ async function submitEdit(form) {
       const state = await jsonApi(`/api/jobs/${job.id}`);
       setRenderStatus(state.stage, state.percent);
       if (state.status === 'ready') {
-        showResult(state, form);
+        showResult(state);
+        if (parent) byId('revision-input').value = '';
         break;
       }
       if (state.status === 'error') throw Error(state.stage);
@@ -309,7 +448,8 @@ async function submitEdit(form) {
     }
   } finally {
     pending = false;
-    button.disabled = !byId('provider').value;
+    button.disabled = !parent && !byId('provider').value;
+    picker.disabled = false;
   }
 }
 
@@ -319,10 +459,15 @@ async function enableCloud() {
   try { config = await jsonApi('/api/config'); }
   catch { return; }
   live = true;
+  searchEnabled = config.referenceSearch;
+  byId('project-title').closest('.heading').hidden = true;
+  for (const id of ['workspace', 'timeline', 'revision']) byId(id).hidden = true;
   byId('mode-label').textContent = 'Облако';
   byId('footer-mode').textContent = 'ОБЛАЧНОЕ ПЛАНИРОВАНИЕ И РЕНДЕР';
   byId('demo-brief').hidden = true;
   byId('cloud-brief').hidden = false;
+  byId('revise-edit').textContent = 'Переделать после дропа';
+  byId('auto-materials-label').hidden = !config.autoMaterials;
   byId('clip-files').required = true;
   byId('track-file').required = true;
   byId('start-render').querySelector('span').textContent = 'Собрать эдит';
@@ -338,6 +483,13 @@ async function enableCloud() {
   byId('provider-hint').textContent = first
     ? 'Выбери подключённую модель. Обработка видео идёт на сервере.'
     : 'В настройках сервера пока нет ключа Gemini, Groq или OpenRouter.';
+  try {
+    const last = localStorage.getItem('cutmark-last-version');
+    if (last && !pending) {
+      const job = await jsonApi(`/api/jobs/${encodeURIComponent(last)}`);
+      if (!pending && job.status === 'ready') showResult(job);
+    }
+  } catch { /* An expired temporary project does not prevent new edits. */ }
 }
 
 enableCloud();

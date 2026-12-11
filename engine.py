@@ -1,10 +1,12 @@
 """Scene selection, audio timing and the server-side MP4 renderer."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from pathlib import Path
+import io
 import math
 import os
+import wave
 
 # A single decoder thread keeps the peak buffer small on 2-vCPU hosts.
 os.environ.setdefault('OPENCV_FFMPEG_CAPTURE_OPTIONS', 'threads;1')
@@ -12,8 +14,11 @@ os.environ.setdefault('OPENCV_FFMPEG_CAPTURE_OPTIONS', 'threads;1')
 import av
 import cv2
 import numpy as np
+from PIL import Image, ImageDraw
 
 import providers
+import media_library
+from branding import blend, layer
 
 
 FPS = 60
@@ -40,6 +45,22 @@ class Cut:
     last: int
     source: Sample
     velocity: bool
+
+
+@dataclass
+class Edit:
+    timeline: list
+    shots: list
+    hits: list
+    intro: Sample | None
+    music: np.ndarray
+    drop: int
+    width: int
+    height: int
+    caption: str
+    reference_report: dict | None = None
+    materials: tuple = ()
+    audio_check: dict | None = None
 
 
 def scan_source(path, label, offset):
@@ -182,14 +203,21 @@ def distinct(a, b, *, allow_near=False):
     return not similar(a, b)
 
 
-def make_timeline(shots, hits, cut_at, total, intro, reply):
+def make_timeline(shots, hits, cut_at, total, intro, reply, *,
+                  locked_intro=(), locked_reveal=None, previous=()):
     selected = {shot.id: shot for shot in shots}
     valid = lambda value: type(value) is int and value in selected
-    raw_reveal = reply.get('reveal')
+    raw_reveal = locked_reveal if locked_reveal is not None else reply.get('reveal')
     if not valid(raw_reveal):
         raise ValueError('Модель не выбрала существующий кадр дропа. Повтори или смени провайдера.')
     reveal = selected[raw_reveal]
-    if intro is None:
+    if locked_intro:
+        timeline = list(locked_intro)
+        if locked_reveal is None and not distinct(timeline[-1].source, reveal, allow_near=True):
+            reveal = next((shot for shot in shots if distinct(timeline[-1].source, shot)), None)
+            if reveal is None:
+                raise ValueError('Не найден новый кадр дропа, отличный от закреплённого интро.')
+    elif intro is None:
         choices = reply.get('intro')
         choices = [selected[i] for i in choices if valid(i) and distinct(selected[i], reveal)] \
             if isinstance(choices, list) else []
@@ -230,6 +258,7 @@ def make_timeline(shots, hits, cut_at, total, intro, reply):
     boundaries.append(total)
     last = None
     used = set()
+    previous_at = {cut.first: cut.source.id for cut in previous}
     for index, (first, stop) in enumerate(zip(boundaries, boundaries[1:])):
         if index == 0:
             shot = reveal
@@ -241,7 +270,7 @@ def make_timeline(shots, hits, cut_at, total, intro, reply):
                 options = [p for p in pool if distinct(p, last, allow_near=True)]
             if not options:
                 raise ValueError('После дропа нужен хотя бы ещё один отличный от него план.')
-            shot = options[0]
+            shot = next((p for p in options if p.id != previous_at.get(first)), options[0])
         used.add(shot.id)
         timeline.append(Cut(first, stop, shot, stop - first <= FPS * 1.7))
         last = shot
@@ -271,9 +300,21 @@ def mux_music(container, stream, music):
         container.mux(packet)
 
 
-def render(path, timeline, music, width, height, drop, progress, brand=None):
+def caption_sprite(text, width):
+    font = providers.label_font(max(12, round(width * .045)))
+    left, top, right, bottom = font.getbbox(text, stroke_width=2)
+    image = Image.new('RGBA', (right - left + 20, bottom - top + 16))
+    ImageDraw.Draw(image).text((10 - left, 8 - top), text, font=font,
+                              fill='#fff8da', stroke_width=2, stroke_fill='#151511')
+    if image.width > width * .86:
+        image.thumbnail((round(width * .86), image.height), Image.Resampling.LANCZOS)
+    return layer(image), (width - image.width) // 2
+
+
+def render(path, timeline, music, width, height, drop, progress, brand=None, caption=''):
     captures = {}
     positions = {}
+    title = caption_sprite(caption, width) if caption else None
     try:
         with av.open(str(path), 'w', format='mp4',
                      options={'movflags': '+faststart'}) as container:
@@ -327,6 +368,8 @@ def render(path, timeline, music, width, height, drop, progress, brand=None):
                         frame = cv2.convertScaleAbs(frame, alpha=1, beta=14 * impact)
                     if brand:
                         brand.apply(frame, n / FPS)
+                    if title and FPS * .55 <= n < drop - FPS * .15:
+                        blend(frame, title[0], title[1], round(height * .61))
                     vf = av.VideoFrame.from_ndarray(frame, format='bgr24')
                     vf.pts = n
                     for packet in video.encode(vf):
@@ -382,14 +425,86 @@ def memory_scale():
     return 1.0
 
 
-def compile_edit(folder, clips, intro_file, track, options, progress, avatar_factory=None):
-    progress(7, 'Разбираем трек и ищем сильные удары')
-    music = soundtrack(track, options['offset'], options['length'])
+def check_track(music):
+    buffer = io.BytesIO()
+    with wave.open(buffer, 'wb') as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(RATE // 3)
+        audio.writeframes((music.mean(axis=0)[::3].clip(-1, 1) * 32767).astype('<i2').tobytes())
+    return providers.inspect_track(buffer.getvalue())
+
+
+def plan_edit(clips, intro_file, track, options, progress):
+    intro = None
+    preferred = options['intro_seconds']
+    report = None
+    if options.get('reference_url'):
+        progress(10, 'Gemini смотрит видео по ссылке')
+        report = providers.analyze_reference(options['reference_url'])
+        preferred = report.get('drop_seconds', preferred)
+        options = {**options, 'video_reference': report}
+    if options.get('reference'):
+        progress(10, 'Разбираем подводку и удар в референсе')
+        path, label = options['reference']
+        frames, seconds = scan_source(path, label, 200000)
+        try:
+            reference_audio = soundtrack(path, 0, min(seconds, 25))
+            reference_total = reference_audio.shape[1] * FPS // RATE
+            reference_drop = select_drop(attacks(reference_audio), reference_total, preferred) / FPS
+        except ValueError:
+            raise ValueError('В референсе нужен слышимый трек и заметный удар. '
+                             'Загрузи другой ролик или убери референс.') from None
+        reveal = min((sample for sample in frames if sample.start >= reference_drop - .25),
+                     key=lambda sample: abs(sample.start - reference_drop), default=None)
+        setup = [sample for sample in frames if reveal and sample.start < reveal.start]
+        if not setup or reveal.start > reference_drop + 1.5:
+            raise ValueError('В референсе не удалось выделить подводку и отдельный план дропа.')
+        setup = [setup[0], setup[-1]] if len(setup) > 1 else setup
+        development = [sample for sample in frames if reveal.end <= sample.start < 25][:3]
+        options = {**options, 'reference_shots': [*setup, reveal, *development],
+                   'reference_reveal': reveal.id}
+        preferred = reference_drop
+    catalog = media_library.read() if options.get('auto_materials') else []
+    if not clips:
+        clips = media_library.for_character(catalog, 'scene', options['character'])[:6]
+    if not clips:
+        raise ValueError('В каталоге нет чистых сцен этого персонажа. Загрузи свой сценпак.')
+
+    progress(13, 'Подбираем трек и ищем сильные удары')
+    audio_check = None
+    track_label = options.get('track_label', track.name if track else '')
+    music = soundtrack(track, options['offset'], options['length']) if track else None
+    if music is not None and options.get('check_audio'):
+        audio_check = check_track(music)
+        if audio_check['status'] == 'tag':
+            music = None
+    if music is None:
+        title = (report or {}).get('track', '')
+        for candidate, label in media_library.tracks(catalog, title, options['style']):
+            try:
+                music = soundtrack(candidate, 0, options['length'])
+                select_drop(attacks(music), music.shape[1] * FPS // RATE, preferred)
+            except (ValueError, OSError):
+                music = None
+                continue
+            track_label = label
+            audio_check = {'status': 'catalog', 'detail': label}
+            break
+        if music is None:
+            if audio_check and audio_check['status'] == 'tag':
+                raise ValueError('Gemini услышал возможный голосовой тег, а подходящей замены в каталоге нет. '
+                                 'Выбери отдельную чистую версию трека.')
+            raise ValueError('В каталоге нет подходящей отдельной аудиодорожки. Загрузи свой трек.')
     total = music.shape[1] * FPS // RATE
     music = music[:, :round(total * RATE / FPS)]
     hits = attacks(music)
-    intro = None
-    preferred = options['intro_seconds']
+    generated_intro = False
+    if not intro_file and (report or {}).get('quote'):
+        catalog_intros = media_library.for_character(catalog, 'intro', options['character'])
+        if catalog_intros:
+            intro_file = catalog_intros[0]
+            generated_intro = True
     if intro_file:
         frames, seconds = scan_source(intro_file[0], intro_file[1], 100000)
         intro = frames[0]
@@ -411,11 +526,11 @@ def compile_edit(folder, clips, intro_file, track, options, progress, avatar_fac
     reply = providers.choose(options['provider'], options, model_shots,
                              {intro.id} if intro is not None else editable, editable, drop / FPS)
     timeline = make_timeline(shots, hits, drop, total, intro, reply)
-    if intro_file and options.get('intro_audio'):
+    if intro_file and (options.get('intro_audio') or generated_intro):
         # An unretimed spoken track must follow the original video time.
-        if intro.end < drop / FPS:
+        if intro.end < drop / FPS and not generated_intro:
             raise ValueError('Интро короче выбранного дропа. Дай более длинное интро или отключи звук интро.')
-        timeline[0].source.end = drop / FPS
+        timeline[0].source.end = min(intro.end, drop / FPS)
         voice = read_audio(intro.path, 0, drop / FPS)
         n = min(voice.shape[1], round(drop / FPS * RATE))
         if n > 0:
@@ -428,17 +543,65 @@ def compile_edit(folder, clips, intro_file, track, options, progress, avatar_fac
     # Explicit option wins; otherwise respect CUTMARK_RENDER_SCALE and small boxes.
     scale = min(1.0, max(.25, float(options.get('scale') or memory_scale())))
     width, height = (round(width * scale / 2) * 2, round(height * scale / 2) * 2)
+    materials = tuple(label for _, label in clips + ([intro_file] if intro_file else [])) + (track_label,)
+    return Edit(timeline, shots, hits, intro, music, drop, width, height,
+                edit_caption(reply, options), report, materials, audio_check)
+
+
+def edit_caption(reply, options):
+    caption = reply.get('caption')
+    return (' '.join(caption.split())[:42] if options.get('intro_caption')
+            and isinstance(caption, str) else '')
+
+
+def revise_edit(edit, options, revision, progress):
+    progress(30, 'Подбираем новую последовательность')
+    kept_intro = [cut for cut in edit.timeline if cut.first < edit.drop]
+    kept_reveal = next(cut.source for cut in edit.timeline if cut.first == edit.drop)
+    ids = {shot.id for shot in edit.shots}
+    intro_ids = {edit.intro.id} if edit.intro else ids
+    shots = edit.shots + ([edit.intro] if edit.intro else [])
+    locked_intro = revision['keepIntro']
+    locked_drop = revision['keepDrop']
+    direction = (options['direction'] + '\nНовая версия: ' + revision['note'] +
+                 '\nМеняй развитие после дропа. Следуй отметкам о закреплённых планах.')
+    brief = {**options, 'direction': direction, 'intro_caption': options['intro_caption'] and not locked_intro,
+             'video_reference': edit.reference_report,
+             'revision': {'keepIntro': locked_intro, 'keepDrop': locked_drop,
+                          'intro': [c.source.id for c in kept_intro],
+                          'reveal': kept_reveal.id,
+                          'previous': [c.source.id for c in edit.timeline if c.first > edit.drop]}}
+    reply = providers.choose(options['provider'], brief, shots, intro_ids, ids, edit.drop / FPS)
+    timeline = make_timeline(edit.shots, edit.hits, edit.drop, edit.timeline[-1].last,
+                             edit.intro, reply, locked_intro=kept_intro if locked_intro else (),
+                             locked_reveal=kept_reveal.id if locked_drop else None,
+                             previous=edit.timeline)
+    if [c.source.id for c in timeline] == [c.source.id for c in edit.timeline]:
+        raise ValueError('Не хватает других планов для новой версии. Попробуй снять одну из фиксаций.')
+    caption = edit.caption if locked_intro else edit_caption(reply, options)
+    return replace(edit, timeline=timeline, caption=caption)
+
+
+def render_edit(folder, edit, options, progress, avatar_factory=None):
+    drop, width, height = edit.drop, edit.width, edit.height
+    total = edit.timeline[-1].last
     brand = avatar_factory(width, height) if avatar_factory else None
     staged = folder / 'rendering.mp4'
-    render(staged, timeline, music, width, height, drop, progress, brand)
+    render(staged, edit.timeline, edit.music, width, height, drop, progress, brand, edit.caption)
     progress(94, 'Проверяем MP4')
     verify(staged, total, drop)
     staged.rename(folder / 'cutmark.mp4')
-    peaks = [np.max(np.abs(chunk)) for chunk in np.array_split(music.mean(axis=0), 155)]
+    peaks = [np.max(np.abs(chunk)) for chunk in np.array_split(edit.music.mean(axis=0), 155)]
     normalizer = max(.03, float(np.quantile(peaks, .96)))
     wave = [round(min(1, float(peak) / normalizer), 3) for peak in peaks]
     return {'duration': total / FPS, 'drop': drop / FPS, 'dropFrame': drop, 'wave': wave,
+            'reference': edit.reference_report, 'materials': edit.materials, 'audioCheck': edit.audio_check,
             'ratio': options['ratio'], 'width': width, 'height': height,
             'cuts': [{'time': cut.first / FPS, 'source': cut.source.label,
                       'in': round(cut.source.start, 2)}
-                     for cut in timeline]}
+                      for cut in edit.timeline]}
+
+
+def compile_edit(folder, clips, intro_file, track, options, progress, avatar_factory=None):
+    edit = plan_edit(clips, intro_file, track, options, progress)
+    return render_edit(folder, edit, options, progress, avatar_factory)
