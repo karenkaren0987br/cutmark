@@ -225,7 +225,9 @@ def too_large(_):
 
 
 if __name__ == '__main__':
-    public = os.getenv('CUTMARK_PUBLIC') == '1' or bool(os.getenv('SPACE_ID'))
+    public = (os.getenv('CUTMARK_PUBLIC') == '1'
+              or bool(os.getenv('SPACE_ID')) or bool(os.getenv('RENDER'))
+              or bool(os.getenv('RENDER_EXTERNAL_URL')))
     host = os.getenv('HOST') or ('0.0.0.0' if public else '127.0.0.1')
     port = int(os.getenv('PORT', '7860'))
     try:
