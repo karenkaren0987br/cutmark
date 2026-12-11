@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: cutmark
+    name: cutmark-studio
     runtime: docker
     plan: free
     healthCheckPath: /healthz
