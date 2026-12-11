@@ -155,6 +155,14 @@ def select_drop(hits, total, preferred):
     return max(near or viable, key=lambda hit: hit[1] / (1 + .3 * abs(hit[0]/FPS - preferred)))[0]
 
 
+def near(a, b, tolerance=1.2):
+    """True when two scenes are contiguous pieces of one camera shot."""
+    if a.path != b.path:
+        return False
+    gap = max(0.0, max(a.start, b.start) - min(a.end, b.end))
+    return gap < tolerance
+
+
 def similar(a, b, threshold=9.0):
     """True when two scene mid-frames look like the same camera shot."""
     left = cv2.cvtColor(cv2.resize(a.thumb, (32, 32), interpolation=cv2.INTER_AREA),
@@ -164,11 +172,13 @@ def similar(a, b, threshold=9.0):
     return float(np.mean(np.abs(left - right))) < threshold
 
 
-def distinct(a, b):
+def distinct(a, b, *, allow_near=False):
     if a.path == b.path and a.scene == b.scene:
         return False
-    # Scene detection can split one camera shot into neighbouring scenes;
-    # that must not let the same picture straddle the drop.
+    # Scene detection splits one continuous shot at flashes and fades;
+    # adjacent pieces must never straddle the drop or repeat back to back.
+    if not allow_near and near(a, b):
+        return False
     return not similar(a, b)
 
 
@@ -185,6 +195,9 @@ def make_timeline(shots, hits, cut_at, total, intro, reply):
             if isinstance(choices, list) else []
         if not choices:
             choices = [s for s in shots if distinct(s, reveal)]
+        if not choices:
+            # A two-shot clip may have a genuine hard cut between adjacent scenes.
+            choices = [s for s in shots if distinct(s, reveal, allow_near=True)]
         if not choices:
             raise ValueError('Нужны разные планы для интро и дропа. Добавь другой клип или отдельное интро.')
         first = choices[0]
@@ -224,6 +237,8 @@ def make_timeline(shots, hits, cut_at, total, intro, reply):
             options = [p for p in pool if distinct(p, last) and p.id not in used]
             if not options:
                 options = [p for p in pool if distinct(p, last)]
+            if not options:
+                options = [p for p in pool if distinct(p, last, allow_near=True)]
             if not options:
                 raise ValueError('После дропа нужен хотя бы ещё один отличный от него план.')
             shot = options[0]
