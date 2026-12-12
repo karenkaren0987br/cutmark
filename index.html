@@ -33,11 +33,24 @@
 
 <main>
   <section class="start-strip" aria-labelledby="start-title">
-    <div><p class="eyebrow">CUTMARK / НОВЫЙ ПРОЕКТ</p><h1 id="start-title">Кого монтируем<span>?</span></h1>
-    <p>Начни с имени. Студия найдёт референсы или соберёт эдит из твоих материалов.</p></div>
+    <div><p class="eyebrow">CUTMARK / НОВЫЙ ПРОЕКТ</p><h1 id="start-title">Из ролика — в новый эдит<span>.</span></h1>
+    <p>Возьми интро и дроп за образец. Студия соберёт свою версию.</p></div>
+    <form id="quick-edit" class="quick-edit" hidden>
+      <label for="quick-url">Ссылка на YouTube или Shorts</label>
+      <div class="quick-link">
+        <input id="quick-url" type="url" required maxlength="700" placeholder="https://youtube.com/shorts/…">
+        <button id="quick-create" type="submit" class="primary">Собрать по ссылке <svg><use href="#arrow"/></svg></button>
+      </div>
+      <div id="quick-missing" class="quick-missing" hidden>
+        <p id="quick-missing-text"></p>
+        <label id="quick-character-field" hidden>Персонаж <input id="quick-character" maxlength="100" disabled></label>
+        <label id="quick-clips-field" hidden>Чистые сцены героя <input id="quick-clips" type="file" accept="video/*" multiple disabled></label>
+      </div>
+      <p id="quick-status" role="status" hidden></p>
+    </form>
     <div class="start-actions">
-      <button type="button" class="primary" data-workflow="discover">Доверь монтаж студии <svg><use href="#arrow"/></svg></button>
-      <button type="button" class="secondary" data-workflow="assist">Соберём вместе</button>
+      <button type="button" class="secondary" data-workflow="discover">Найти пример</button>
+      <button type="button" class="secondary" data-workflow="assist">Ручной монтаж</button>
     </div>
   </section>
 

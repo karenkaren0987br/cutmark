@@ -78,7 +78,28 @@ def static(name='index.html'):
 def config():
     return jsonify(providers=providers.available(), maxClips=6, maxUploadMB=160,
                    referenceSearch=bool(os.getenv('GEMINI_API_KEY')),
-                   autoMaterials=media_library.available())
+                   autoMaterials=media_library.available(), quickEdit=bool(os.getenv('GEMINI_API_KEY')))
+
+
+@app.post('/api/reference-preview')
+def reference_preview():
+    body = request.get_json(silent=True)
+    supplied = body.get('url') if isinstance(body, dict) else None
+    url = providers.youtube_reference(supplied) if isinstance(supplied, str) and len(supplied) <= 700 else None
+    if not url:
+        return jsonify(error='Нужна публичная ссылка YouTube или Shorts.'), 400
+    if not reference_search.acquire(blocking=False):
+        return jsonify(error='Уже разбираем ролик. Попробуй через минуту.'), 429
+    try:
+        report = providers.analyze_reference(url)
+        character = report.get('character', '')[:100]
+        scenes = media_library.for_character(media_library.read(), 'scene', character) if character else []
+        return jsonify(character=character, needsClips=not bool(scenes),
+                       track=report.get('track', ''))
+    except ValueError as error:
+        return jsonify(error=str(error)), 502
+    finally:
+        reference_search.release()
 
 
 @app.post('/api/references')
@@ -102,7 +123,7 @@ def references():
 
 @app.get('/healthz')
 def health():
-    return jsonify(ok=True, features=['revisions', 'youtube-reference'])
+    return jsonify(ok=True, features=['revisions', 'youtube-reference', 'quick-edit'])
 
 
 def number(value, minimum, maximum, title):
@@ -122,8 +143,9 @@ def prepare(form, files):
         raise ValueError('Выбери подключённый облачный ИИ. В настройках сервера нужен API-ключ.')
     clips = [f for f in files.getlist('clips') if f.filename]
     track, intro, avatar = (files.get(key) for key in ('track', 'intro', 'avatar'))
-    automatic = form.get('auto_materials') == 'on' and media_library.available()
-    if len(clips) > 6 or (not automatic and (not clips or not track)):
+    quick = provider == 'gemini' and form.get('quick') == 'on' and bool(form.get('reference_url', '').strip())
+    automatic = quick or (form.get('auto_materials') == 'on' and media_library.available())
+    if len(clips) > 6 or (not clips and not automatic) or (not track and not automatic):
         raise ValueError('Добавь 1–6 видео и один трек.')
     character = form.get('character', '').strip()
     if not character:
@@ -138,6 +160,7 @@ def prepare(form, files):
                 'intro_audio': form.get('intro_audio') == 'on',
                 'intro_caption': form.get('intro_caption') == 'on',
                 'auto_materials': automatic,
+                'built_in_track': quick,
                 'check_audio': provider == 'gemini' and form.get('check_audio') == 'on',
                'length': number(form.get('length', 18), 8, 25, 'Длина ролика'),
                'offset': number(form.get('offset', 0), 0, 120, 'Начало трека'),

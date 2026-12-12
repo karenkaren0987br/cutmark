@@ -7,6 +7,13 @@ button,input,select{font:inherit;color:inherit}
 .start-strip p{margin:5px 0;color:var(--quiet)}
 .start-strip h1{margin:7px 0}
 .start-actions{display:flex;flex-wrap:wrap;gap:8px}
+.quick-edit{width:100%;max-width:800px}
+.quick-edit label{display:block;font-size:13px;color:var(--quiet);margin-bottom:6px}
+.quick-link{display:flex;gap:8px;flex-wrap:wrap}
+.quick-link input{flex:1 1 260px;min-width:0}
+.quick-missing{margin-top:12px;padding:12px;border-left:2px solid var(--yellow);background:#191a13}
+.quick-missing label{margin-top:8px}
+.quick-edit #quick-status{font-size:13px}
 .discovery,.reference-input{margin:12px 0;padding:10px;border:1px solid #55583d}
 .discovery ul{padding-left:18px;margin:6px 0;font-size:13px;overflow-wrap:anywhere}
 .discovery a{color:var(--yellow)}

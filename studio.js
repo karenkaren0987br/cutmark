@@ -113,6 +113,73 @@ function notify(message) {
 const brief = byId('brief-dialog');
 const comparison = byId('compare-dialog');
 let searchEnabled = false;
+let quickPreview = null;
+const quickForm = byId('quick-edit');
+const quickUrl = byId('quick-url');
+const quickButton = byId('quick-create');
+
+function quickStatus(message) {
+  const status = byId('quick-status');
+  status.textContent = message;
+  status.hidden = !message;
+}
+
+function quickFields(needsCharacter, needsClips) {
+  byId('quick-missing').hidden = !needsCharacter && !needsClips;
+  for (const [name, required] of [['character', needsCharacter], ['clips', needsClips]]) {
+    byId(`quick-${name}-field`).hidden = !required;
+    const input = byId(`quick-${name}`);
+    input.disabled = !required;
+    input.required = required;
+  }
+}
+
+quickUrl.addEventListener('input', () => {
+  quickPreview = null;
+  quickFields(false, false);
+  byId('quick-character').value = '';
+  byId('quick-clips').value = '';
+  quickStatus('');
+});
+
+quickForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (pending || quickButton.disabled) return;
+  const url = quickUrl.value.trim();
+  if (!quickPreview) {
+    quickButton.disabled = true;
+    quickUrl.readOnly = true;
+    quickStatus('Смотрим интро и ищем дроп в ролике…');
+    try {
+      quickPreview = await jsonApi('/api/reference-preview', {
+        method: 'POST', headers: { 'X-Cutmark-Request': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      if (quickPreview.needsClips || !quickPreview.character) {
+        quickFields(!quickPreview.character, quickPreview.needsClips);
+        byId('quick-missing-text').textContent = quickPreview.character
+          ? `Референс готов. В студии пока нет чистых сцен: ${quickPreview.character}. Добавь сценпак; музыку подберёт студия.`
+          : 'Референс готов. Имя героя не распознано. Укажи героя и приложи чистые сцены; музыку подберёт студия.';
+        quickStatus('');
+        byId(quickPreview.character ? 'quick-clips' : 'quick-character').focus();
+        return;
+      }
+    } catch (reason) {
+      quickStatus(reason.message);
+      return;
+    } finally {
+      quickButton.disabled = false;
+      quickUrl.readOnly = false;
+    }
+  }
+  const settings = new FormData();
+  for (const [key, value] of Object.entries({
+    quick: 'on', reference_url: url, provider: 'gemini', style: 'Трендовый',
+    ratio: 'portrait', character: quickPreview.character || byId('quick-character').value.trim(),
+  })) settings.set(key, value);
+  for (const file of byId('quick-clips').files) settings.append('clips', file);
+  await submitEdit(settings, null, true);
+});
 
 for (const button of document.querySelectorAll('[data-workflow]')) {
   button.addEventListener('click', () => {
@@ -170,6 +237,14 @@ byId('find-references').addEventListener('click', async event => {
         use.className = 'secondary';
         use.textContent = 'Взять за образец';
         use.addEventListener('click', () => {
+          if (!quickForm.hidden) {
+            brief.close();
+            quickUrl.value = item.url;
+            quickUrl.dispatchEvent(new Event('input'));
+            quickUrl.focus();
+            quickForm.requestSubmit();
+            return;
+          }
           byId('reference-url').value = item.url;
           byId('reference-file').value = '';
           byId('reference-input').open = true;
@@ -395,6 +470,7 @@ function showResult(job) {
       unknown: 'Трек: проверка голосовых меток не дала надёжного ответа.',
       not_heard: 'Трек: Gemini не услышал голосовой метки. Скрытые метки не проверены.',
       catalog: `Трек из проверенного каталога: ${check.detail}`,
+      built_in: 'Трек: инструментальный бит CUTMARK вместо аудио из референса.',
     }[check.status] || '';
     report.append(line);
   }
@@ -411,13 +487,17 @@ byId('version-picker').addEventListener('change', async event => {
   } finally { picker.disabled = false; }
 });
 
-async function submitEdit(body, parent) {
+async function submitEdit(body, parent, quick = false) {
   if (pending) return;
   pending = true;
-  const button = byId(parent ? 'revise-edit' : 'start-render');
+  const button = quick ? quickButton : byId(parent ? 'revise-edit' : 'start-render');
   const picker = byId('version-picker');
   const error = byId('brief-error');
   button.disabled = true;
+  if (quick) {
+    quickUrl.readOnly = true;
+    quickStatus('Готовим материалы для монтажа…');
+  }
   picker.disabled = true;
   error.hidden = true;
   setRenderStatus(parent ? 'Запрашиваем новую версию…' : 'Отправляем исходники…', 0);
@@ -436,19 +516,25 @@ async function submitEdit(body, parent) {
       if (state.status === 'ready') {
         showResult(state);
         if (parent) byId('revision-input').value = '';
+        if (quick) {
+          quickStatus('Эдит готов — предпросмотр ниже.');
+          byId('workspace').scrollIntoView({ block: 'start' });
+        }
         break;
       }
       if (state.status === 'error') throw Error(state.stage);
     }
   } catch (reason) {
     setRenderStatus(reason.message, 0);
+    if (quick) quickStatus(reason.message);
     if (brief.open) {
       error.hidden = false;
       error.textContent = reason.message;
     }
   } finally {
     pending = false;
-    button.disabled = !parent && !byId('provider').value;
+    button.disabled = !quick && !parent && !byId('provider').value;
+    if (quick) quickUrl.readOnly = false;
     picker.disabled = false;
   }
 }
@@ -460,6 +546,7 @@ async function enableCloud() {
   catch { return; }
   live = true;
   searchEnabled = config.referenceSearch;
+  quickForm.hidden = !config.quickEdit;
   byId('project-title').closest('.heading').hidden = true;
   for (const id of ['workspace', 'timeline', 'revision']) byId(id).hidden = true;
   byId('mode-label').textContent = 'Облако';

@@ -435,6 +435,28 @@ def check_track(music):
     return providers.inspect_track(buffer.getvalue())
 
 
+def house_beat(length, preferred, bpm):
+    """An original instrumental bed for projects without a separate track."""
+    step = 60 / bpm
+    drop = round(min(length - 3.2, max(3.2, preferred)) * FPS)
+    anchor = drop / FPS
+    t = np.arange(round(length * RATE), dtype=np.float32) / RATE
+    phase = np.remainder(t - anchor + 1 / RATE, step)
+    beat_index = np.floor((t - anchor + 1 / RATE) / step).astype(np.int32)
+    notes = np.array([55, 55, 65.406, 48.999], dtype=np.float32)
+    bass_hz = notes[(beat_index // 2) % len(notes)]
+    bass = np.tanh(1.8 * np.sin(math.tau * bass_hz * phase)) * np.exp(-4 * phase)
+    kick = np.sin(math.tau * (49 * phase + 3 * (1 - np.exp(-29 * phase)))) * np.exp(-19 * phase)
+    noise = np.random.default_rng(73).uniform(-1, 1, size=t.size).astype(np.float32)
+    hats = noise * np.exp(-70 * np.remainder(phase, step / 2))
+    snare = noise * np.exp(-18 * phase) * (beat_index % 2 != 0)
+    arp = np.sin(math.tau * 4 * bass_hz * phase) * np.exp(-9 * phase)
+    signal = np.where(t < anchor, .10 * arp + .035 * hats,
+                      .39 * kick + .25 * bass + .15 * snare + .07 * hats + .1 * arp)
+    signal *= np.minimum(1, np.clip((length - t) / .085, 0, 1))
+    return np.stack((signal, signal)).astype(np.float32), drop
+
+
 def plan_edit(clips, intro_file, track, options, progress):
     intro = None
     preferred = options['intro_seconds']
@@ -473,6 +495,7 @@ def plan_edit(clips, intro_file, track, options, progress):
 
     progress(13, 'Подбираем трек и ищем сильные удары')
     audio_check = None
+    generated_drop = None
     track_label = options.get('track_label', track.name if track else '')
     music = soundtrack(track, options['offset'], options['length']) if track else None
     if music is not None and options.get('check_audio'):
@@ -491,6 +514,10 @@ def plan_edit(clips, intro_file, track, options, progress):
             track_label = label
             audio_check = {'status': 'catalog', 'detail': label}
             break
+        if music is None and options.get('built_in_track'):
+            music, generated_drop = house_beat(options['length'], preferred, (report or {}).get('bpm', 146))
+            track_label = 'Инструментальный бит CUTMARK'
+            audio_check = {'status': 'built_in'}
         if music is None:
             if audio_check and audio_check['status'] == 'tag':
                 raise ValueError('Gemini услышал возможный голосовой тег, а подходящей замены в каталоге нет. '
@@ -510,7 +537,7 @@ def plan_edit(clips, intro_file, track, options, progress):
         intro = frames[0]
         intro.start, intro.end = 0.0, seconds
         preferred = min(20, seconds)
-    drop = select_drop(hits, total, min(20, preferred))
+    drop = generated_drop if generated_drop is not None else select_drop(hits, total, min(20, preferred))
     progress(17, 'Находим планы в исходниках')
     scene_pools = []
     offset = 0
