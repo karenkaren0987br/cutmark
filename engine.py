@@ -284,11 +284,18 @@ def make_timeline(shots, hits, cut_at, total, intro, reply, *,
         else:
             options = [p for p in pool if distinct(p, last) and p.id not in used]
             if not options:
+                options = [p for p in pool if p.id not in used and distinct(p, last, allow_near=True)]
+            if not options:
                 options = [p for p in pool if distinct(p, last)]
             if not options:
                 options = [p for p in pool if distinct(p, last, allow_near=True)]
             if not options:
                 raise ValueError('После дропа нужен хотя бы ещё один отличный от него план.')
+            if reference:
+                fresh = [p for p in options if all(
+                    distinct(p, selected[seen], allow_near=True) for seen in used)]
+                if fresh:
+                    options = fresh
             shot = next((p for p in options if p.id != previous_at.get(first)), options[0])
         used.add(shot.id)
         timeline.append(Cut(first, stop, shot, stop - first <= FPS * 1.7))

@@ -303,6 +303,32 @@ def choose(provider, request, shots, intro_ids, edit_ids, drop):
     if not key:
         raise ValueError(f'Для {provider} задай {env} в настройках сервера.')
     model = os.getenv(model_env, default)
+    reference = request.get('video_reference')
+    if provider == 'gemini' and reference and not request.get('revision'):
+        # The text report gives timing, but the director must see the original
+        # framing next to the candidate footage before it assigns shot IDs.
+        try:
+            result = analyze_media([
+                {'type': 'video', 'uri': reference['url'],
+                 'processing': {'type': 'static', 'end_offset': '25s', 'fps': 3}},
+                {'type': 'image', 'mime_type': 'image/jpeg', 'data': contact_sheet(shots)},
+                {'type': 'text', 'text': '\n'.join([
+                    *prompts, context, instructions,
+                    'Analyse the original video and compare it against the labelled contact sheet. '
+                    'The original is a reference only. Match the purpose of the setup and reveal: '
+                    'for example, close-up looking at someone then a combat reveal cannot be '
+                    'replaced by a wide flight shot then a neutral pose. Pose or outfit need not '
+                    'be identical. If either moment has no plausible visual substitute, return '
+                    '{"unmatched":"Explain briefly in Russian what shot is missing"} instead '
+                    'of inventing a match. Use unique post-drop IDs wherever possible.',
+                ])},
+            ])
+        except (HTTPError, URLError, TimeoutError, OSError, KeyError, IndexError, TypeError, ValueError):
+            raise ValueError('Gemini не смог сопоставить Shorts с исходниками. Повтори попытку.') from None
+        mismatch = result.get('unmatched')
+        if isinstance(mismatch, str) and mismatch.strip():
+            raise ValueError('В исходниках не хватает плана для референса: ' + ' '.join(mismatch.split())[:220])
+        return result
     parts = [{'text': messages[1]['content']}, {'inline_data': {
         'mime_type': 'image/jpeg', 'data': contact_sheet(shots)}}] if provider == 'gemini' else []
     if request.get('reference_shots'):

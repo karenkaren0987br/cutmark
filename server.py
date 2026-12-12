@@ -124,7 +124,8 @@ def references():
 
 @app.get('/healthz')
 def health():
-    return jsonify(ok=True, features=['revisions', 'youtube-reference', 'quick-edit', 'reference-timing'])
+    return jsonify(ok=True, features=['revisions', 'youtube-reference', 'quick-edit',
+                                      'reference-timing', 'visual-reference-match'])
 
 
 def number(value, minimum, maximum, title):
