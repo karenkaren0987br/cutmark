@@ -139,6 +139,7 @@ quickUrl.addEventListener('input', () => {
   quickFields(false, false);
   byId('quick-character').value = '';
   byId('quick-clips').value = '';
+  byId('quick-observation').hidden = true;
   quickStatus('');
 });
 
@@ -155,6 +156,11 @@ quickForm.addEventListener('submit', async event => {
         method: 'POST', headers: { 'X-Cutmark-Request': '1', 'Content-Type': 'application/json' },
         body: JSON.stringify({ url }),
       });
+      const observation = byId('quick-observation');
+      observation.textContent = `В Shorts: ${timeLabel(quickPreview.beforeDrop.seconds)} — ${
+        quickPreview.beforeDrop.visual}. Дроп ${timeLabel(quickPreview.drop)}. ${
+        timeLabel(quickPreview.afterDrop.seconds)} — ${quickPreview.afterDrop.visual}.`;
+      observation.hidden = false;
       if (quickPreview.needsClips || !quickPreview.character) {
         quickFields(!quickPreview.character, quickPreview.needsClips);
         byId('quick-missing-text').textContent = quickPreview.character
@@ -454,6 +460,7 @@ function showResult(job) {
     for (const [label, value] of [
       ['Подводка образца', reference.intro], ['Первый план дропа', reference.reveal],
       ['Развитие', reference.development], ['Возможный трек', reference.track || 'Не распознан'],
+      ['Дроп в Shorts / в новом эдите', `${timeLabel(reference.drop_seconds)} / ${timeLabel(job.result.drop)}`],
       ['Голосовой тег в референсе', reference.voice_tag || 'Не замечен; это не подтверждение его отсутствия'],
       ['Реплика из референса', reference.quote],
     ]) {

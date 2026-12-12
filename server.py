@@ -95,7 +95,8 @@ def reference_preview():
         character = report.get('character', '')[:100]
         scenes = media_library.for_character(media_library.read(), 'scene', character) if character else []
         return jsonify(character=character, needsClips=not bool(scenes),
-                       track=report.get('track', ''))
+                       track=report.get('track', ''), beforeDrop=report['before_drop'],
+                       afterDrop=report['after_drop'], drop=report['drop_seconds'])
     except ValueError as error:
         return jsonify(error=str(error)), 502
     finally:
@@ -123,7 +124,7 @@ def references():
 
 @app.get('/healthz')
 def health():
-    return jsonify(ok=True, features=['revisions', 'youtube-reference', 'quick-edit'])
+    return jsonify(ok=True, features=['revisions', 'youtube-reference', 'quick-edit', 'reference-timing'])
 
 
 def number(value, minimum, maximum, title):

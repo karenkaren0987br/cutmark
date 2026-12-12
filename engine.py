@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 from pathlib import Path
 import io
+import hashlib
 import math
 import os
 import wave
@@ -204,7 +205,7 @@ def distinct(a, b, *, allow_near=False):
 
 
 def make_timeline(shots, hits, cut_at, total, intro, reply, *,
-                  locked_intro=(), locked_reveal=None, previous=()):
+                  locked_intro=(), locked_reveal=None, previous=(), reference=None):
     selected = {shot.id: shot for shot in shots}
     valid = lambda value: type(value) is int and value in selected
     raw_reveal = locked_reveal if locked_reveal is not None else reply.get('reveal')
@@ -255,6 +256,24 @@ def make_timeline(shots, hits, cut_at, total, intro, reply, *,
             continue
         if gap >= round(1.05 * FPS) or power >= strongest * .25:
             boundaries.append(frame)
+    if reference and reference.get('cut_seconds'):
+        # Preserve the reference's pacing, snapping its relative cut positions
+        # to the nearest usable attack in the independent output track.
+        observed = [cut_at]
+        for second in reference['cut_seconds']:
+            target = cut_at + round((second - reference['drop_seconds']) * FPS)
+            candidates = [frame for frame, _ in hits
+                          if frame - observed[-1] >= round(.35 * FPS)
+                          and total - frame >= round(.4 * FPS)
+                          and abs(frame - target) <= round(.23 * FPS)]
+            if candidates:
+                observed.append(min(candidates, key=lambda frame: abs(frame - target)))
+        if len(observed) > 1:
+            # Keep beat-based cuts in any long stretch the analysis did not cover.
+            fallback = {frame for start, stop in zip(observed, [*observed[1:], total])
+                        if stop - start > round(1.8 * FPS) for frame in boundaries
+                        if start + round(.35 * FPS) <= frame <= stop - round(.35 * FPS)}
+            boundaries = sorted(set(observed) | fallback)
     boundaries.append(total)
     last = None
     used = set()
@@ -438,7 +457,7 @@ def check_track(music):
 def house_beat(length, preferred, bpm):
     """An original instrumental bed for projects without a separate track."""
     step = 60 / bpm
-    drop = round(min(length - 3.2, max(3.2, preferred)) * FPS)
+    drop = round(min(length - 2.5, max(.8, preferred)) * FPS)
     anchor = drop / FPS
     t = np.arange(round(length * RATE), dtype=np.float32) / RATE
     phase = np.remainder(t - anchor + 1 / RATE, step)
@@ -469,6 +488,15 @@ def plan_edit(clips, intro_file, track, options, progress):
     if options.get('reference'):
         progress(10, 'Разбираем подводку и удар в референсе')
         path, label = options['reference']
+        same_sizes = [source for source, _ in clips if source.stat().st_size == path.stat().st_size]
+        if same_sizes:
+            with path.open('rb') as reference_file:
+                digest = hashlib.file_digest(reference_file, 'sha256').digest()
+            for source in same_sizes:
+                with source.open('rb') as footage:
+                    if hashlib.file_digest(footage, 'sha256').digest() == digest:
+                        raise ValueError('Одно видео загружено как референс и как исходник. '
+                                         'Для нового монтажа добавь отдельный сценпак.')
         frames, seconds = scan_source(path, label, 200000)
         try:
             reference_audio = soundtrack(path, 0, min(seconds, 25))
@@ -515,7 +543,10 @@ def plan_edit(clips, intro_file, track, options, progress):
             audio_check = {'status': 'catalog', 'detail': label}
             break
         if music is None and options.get('built_in_track'):
-            music, generated_drop = house_beat(options['length'], preferred, (report or {}).get('bpm', 146))
+            length = options['length']
+            if report and report.get('duration_seconds'):
+                length = min(length, max(8., report['duration_seconds'], preferred + 2.5))
+            music, generated_drop = house_beat(length, preferred, (report or {}).get('bpm', 146))
             track_label = 'Инструментальный бит CUTMARK'
             audio_check = {'status': 'built_in'}
         if music is None:
@@ -552,7 +583,7 @@ def plan_edit(clips, intro_file, track, options, progress):
     progress(30, 'Облачный ИИ подбирает подводку и раскрытие')
     reply = providers.choose(options['provider'], options, model_shots,
                              {intro.id} if intro is not None else editable, editable, drop / FPS)
-    timeline = make_timeline(shots, hits, drop, total, intro, reply)
+    timeline = make_timeline(shots, hits, drop, total, intro, reply, reference=report)
     if intro_file and (options.get('intro_audio') or generated_intro):
         # An unretimed spoken track must follow the original video time.
         if intro.end < drop / FPS and not generated_intro:
@@ -602,7 +633,7 @@ def revise_edit(edit, options, revision, progress):
     timeline = make_timeline(edit.shots, edit.hits, edit.drop, edit.timeline[-1].last,
                              edit.intro, reply, locked_intro=kept_intro if locked_intro else (),
                              locked_reveal=kept_reveal.id if locked_drop else None,
-                             previous=edit.timeline)
+                             previous=edit.timeline, reference=edit.reference_report)
     if [c.source.id for c in timeline] == [c.source.id for c in edit.timeline]:
         raise ValueError('Не хватает других планов для новой версии. Попробуй снять одну из фиксаций.')
     caption = edit.caption if locked_intro else edit_caption(reply, options)
